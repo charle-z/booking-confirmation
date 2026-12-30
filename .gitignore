@@ -1,0 +1,6 @@
+/booking
+/booking.exe
+/*.log
+/*.test
+/coverage.out
+/.DS_Store

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Confirmations · Juniper House</title>
+  <link rel="stylesheet" href="/desk.css">
+  <script src="/desk.js" defer></script>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 48 48" width="44" height="44" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+        <path d="M24 45V3m0 6 4 6m-4-6-4 6m-3-3 7 12 7-12M12 16l12 17 12-17M8 24l16 17 16-17M6 32l18 13 18-13"/>
+        <circle cx="10" cy="11" r="2"/><circle cx="38" cy="11" r="2"/>
+      </svg>
+      Juniper House
+    </div>
+    <span>Front desk</span>
+  </header>
+  <main>
+    <section aria-labelledby="title">
+      <h1 id="title">Confirmations</h1>
+      <form id="booking">
+        <label>Reservation ID
+          <input id="ref" value="R123" required maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,63}" spellcheck="false" autocomplete="off">
+        </label>
+        <label>Guest email
+          <input id="guest" type="email" value="ana@example.com" required maxlength="254" autocomplete="off" spellcheck="false">
+        </label>
+        <button id="create" type="submit">Create booking <span aria-hidden="true">→</span></button>
+      </form>
+      <p id="notice" role="status"></p>
+      <h2>Recent bookings</h2>
+      <div id="history"></div>
+    </section>
+    <aside aria-labelledby="inbox-title">
+      <div class="recipient">
+        <h2 id="inbox-title">Guest inbox</h2>
+        <p id="address"></p>
+      </div>
+      <div id="messages" aria-live="polite" aria-relevant="additions text"></div>
+      <fieldset id="controls" disabled>
+        <legend>Guest device</legend>
+        <label><span id="connection">Online</span><input type="checkbox" id="online" role="switch" aria-label="Device online" checked></label>
+        <label>Drop next receipt<input id="drop" type="checkbox" role="switch"></label>
+      </fieldset>
+      <p id="signal" role="alert"></p>
+    </aside>
+  </main>
+  <template id="empty">
+    <div class="empty">
+      <svg width="128" height="92" viewBox="0 0 128 92" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true">
+        <path d="m19 33 41-26q4-3 8 0l41 26v51H19Z" fill="#dfdfcc"/>
+        <path d="M30 42V18h68v24L64 70Z" fill="#fffdf7"/>
+        <path d="m19 33 45 32 45-32v51H19Z" fill="#faf8ef"/>
+        <path d="m19 84 41-31q4-3 8 0l41 31Z" fill="#faf8ef"/>
+        <path d="M64 44V24m-9 3 9 12 9-12m-20 7 11 10 11-10M12 84h104"/>
+      </svg>
+      <span>No confirmations yet</span>
+    </div>
+  </template>
+  <noscript>Enable JavaScript to open the front desk.</noscript>
+</body>
+</html>
