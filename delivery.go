@@ -10,11 +10,12 @@ import (
 )
 
 const (
-	created      = "book"
-	received     = "receive"
-	acknowledged = "ack"
-	capacity     = 36 * 36 * 36 * 36 * 36
-	recentLimit  = 50
+	created        = "book"
+	contactChanged = "contact"
+	received       = "receive"
+	acknowledged   = "ack"
+	capacity       = 36 * 36 * 36 * 36 * 36
+	recentLimit    = 50
 )
 
 var (
@@ -36,6 +37,7 @@ type message struct {
 
 type reservation struct {
 	booking
+	version  uint64
 	code     string
 	attempts int
 	next     time.Time
@@ -92,7 +94,7 @@ func formatCode(n int64) string {
 }
 
 func (s *sender) insert(b booking, code string) {
-	r := &reservation{booking: b, code: code}
+	r := &reservation{booking: b, version: 1, code: code}
 	s.byID[b.ID], s.byCode[code], s.pending[b.ID] = r, r, r
 	s.order = append(s.order, r)
 	if len(s.order) > recentLimit {

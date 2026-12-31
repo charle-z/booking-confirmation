@@ -159,6 +159,9 @@ func TestOlderBookingsStayReachableAfterLeavingTheDesk(t *testing.T) {
 	s.dispatch(time.Now())
 	h, stop := newAPI(s, nil)
 	defer stop()
+	if w := request(h, "GET", "/bookings/0/contact", ""); w.Code != 200 || !strings.Contains(w.Body.String(), `"version":1`) || strings.Contains(w.Body.String(), first.code) {
+		t.Fatal("cannot safely recover the oldest contact version")
+	}
 	if w := request(h, "GET", "/"+first.code, ""); w.Code != 200 || !strings.Contains(w.Body.String(), `"reservationId":"0"`) {
 		t.Fatalf("lost the oldest booking: %s", w.Body)
 	}

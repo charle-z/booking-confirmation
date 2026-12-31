@@ -4,6 +4,8 @@ const byId = id => document.getElementById(id)
 const form = byId('booking'), guest = byId('guest'), ref = byId('ref')
 const controls = byId('controls'), online = byId('online'), drop = byId('drop')
 const notice = byId('notice'), signal = byId('signal')
+const submit = byId('create'), cancel = byId('cancel')
+let editing = null
 let revision = 0, timer, lastRows, lastMessages
 
 function element(tag, text) {
@@ -19,12 +21,18 @@ async function request(path, method = 'GET', data) {
     body: JSON.stringify(data)
   })
   if (!response.ok) {
-    if (response.status === 409) throw Error('That ID belongs to another guest. Choose a different ID.')
-    if (response.status === 400) throw Error('Check the reservation ID and guest email.', {cause: 400})
-    if (response.status === 503) throw Error((await response.json()).error)
+    if (response.status === 400) throw Error('Check the reservation ID and contact.', {cause: 400})
+    if ([409, 503].includes(response.status)) throw Error((await response.json()).error)
     throw Error('Could not save this change. Use the same reservation ID when retrying.')
   }
   return response.json()
+}
+
+function editContact(row) {
+  editing = row
+  ref.readOnly = !!row
+  cancel.hidden = !row
+  submit.firstChild.textContent = row ? 'Save contact ' : 'Create booking '
 }
 
 function showHistory(rows) {
@@ -39,8 +47,13 @@ function showHistory(rows) {
     button.dataset.id = row.reservationId
     const name = element('span', row.reservationId)
     name.append(element('small', row.guest))
-    const state = element('span', row.confirmed ? 'Confirmed' : 'Awaiting receipt')
+    const state = element('span', row.confirmed ? 'Confirmed' : row.received ? 'Awaiting receipt' : 'Pending')
     if (!row.confirmed) state.className = 'wait'
+    if (!row.received) {
+      const edit = element('small', 'Edit contact')
+      edit.className = 'edit'
+      name.append(edit)
+    }
     if (row.attempts) {
       const attempts = element('small', `${row.attempts} attempt${row.attempts === 1 ? '' : 's'}`)
       attempts.title = 'Delivery attempts since the server started'
@@ -50,7 +63,9 @@ function showHistory(rows) {
     button.onclick = () => {
       guest.value = row.guest
       ref.value = row.reservationId
+      editContact(row.received ? null : row)
       selectGuest()
+      if (editing) guest.select()
     }
     return button
   })
@@ -94,8 +109,10 @@ function showDevice(device) {
 function selectGuest() {
   notice.textContent = ''
   signal.textContent = ''
-  guest.setCustomValidity(/[\/?#]/.test(guest.value) ? 'Use an email without /, ? or #.' : '')
-  byId('address').textContent = guest.value || 'Enter a guest email'
+  const sms = /^\+[1-9]\d{6,14}$/.test(guest.value)
+  const email = /^[^\s@/?#]+@[^\s@/?#]+$/.test(guest.value)
+  guest.setCustomValidity(sms || email ? '' : 'Enter an email or a number like +12025550123.')
+  byId('address').textContent = sms ? 'SMS · ' + guest.value : email ? 'Email · ' + guest.value : 'Enter an email or phone number'
   byId('messages').replaceChildren()
   lastMessages = null
   controls.disabled = true
@@ -121,8 +138,8 @@ async function refresh(change) {
   } catch (err) {
     if (mine !== revision) return
     if (err.cause === 400) {
-      guest.setCustomValidity('Check the email address.')
-      signal.textContent = 'Check the email address.'
+      guest.setCustomValidity('Check the contact details.')
+      signal.textContent = 'Check the contact details.'
       return
     }
     signal.textContent = 'Could not refresh the front desk. Reconnecting…'
@@ -133,35 +150,46 @@ async function refresh(change) {
 }
 
 guest.oninput = selectGuest
+cancel.onclick = () => {
+  guest.value = editing.guest
+  editContact(null)
+  selectGuest()
+  ref.focus()
+}
 ref.oninput = () => { notice.textContent = '' }
 controls.onchange = async () => {
   const focused = document.activeElement
   controls.disabled = true
-  byId('create').disabled = true
+  submit.disabled = true
   await refresh({offline: !online.checked, dropNextAck: drop.checked})
-  byId('create').disabled = false
+  submit.disabled = false
   if (document.activeElement === document.body && controls.contains(focused)) focused.focus({preventScroll:true})
 }
 form.onsubmit = async event => {
   event.preventDefault()
   const data = {reservationId:ref.value, guest:guest.value}
-  const button = byId('create')
-  if (button.disabled) return
-  button.disabled = true
+  const edit = editing
+  if (submit.disabled) return
+  submit.disabled = cancel.disabled = guest.readOnly = ref.readOnly = true
+  byId('history').inert = controls.inert = true
   notice.textContent = ''
   notice.className = ''
   try {
-    const result = await request('/bookings', 'POST', data)
-    if (ref.value !== data.reservationId || guest.value !== data.guest) return
-    notice.textContent = result.status === 'accepted' ? `${data.reservationId} saved.` : `${data.reservationId} was already booked.`
-    await refresh()
+    const result = edit
+      ? await request('/bookings/' + edit.reservationId + '/contact', 'PUT', {guest:data.guest, version:edit.version})
+      : await request('/bookings', 'POST', data)
+    editContact(null)
+    notice.textContent = edit ? `Contact saved for ${data.reservationId}.` :
+      result.status === 'accepted' ? `${data.reservationId} saved.` : `${data.reservationId} was already booked.`
   } catch (err) {
-    if (ref.value !== data.reservationId || guest.value !== data.guest) return
     notice.className = 'error'
     notice.textContent = err instanceof TypeError || err.name === 'TimeoutError'
-      ? 'Could not confirm the booking. Retry with the same ID.' : err.message
+      ? 'Could not confirm the change. Check the booking before retrying.' : err.message
   } finally {
-    button.disabled = false
+    ref.readOnly = !!editing
+    byId('history').inert = controls.inert = false
+    submit.disabled = cancel.disabled = guest.readOnly = false
+    await refresh()
   }
 }
 selectGuest()

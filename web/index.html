@@ -25,10 +25,11 @@
         <label>Reservation ID
           <input id="ref" value="R123" required maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,63}" spellcheck="false" autocomplete="off">
         </label>
-        <label>Guest email
-          <input id="guest" type="email" value="ana@example.com" required maxlength="254" autocomplete="off" spellcheck="false">
+        <label>Email or SMS
+          <input id="guest" value="ana@example.com" placeholder="Email or +12025550123" required maxlength="254" autocomplete="off" autocapitalize="none" spellcheck="false">
         </label>
         <button id="create" type="submit">Create booking <span aria-hidden="true">→</span></button>
+        <button id="cancel" type="button" hidden>Cancel edit</button>
       </form>
       <p id="notice" role="status"></p>
       <h2>Recent bookings</h2>

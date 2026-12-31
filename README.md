@@ -26,7 +26,26 @@ curl http://localhost:3000/CODE
 curl http://localhost:3000/desk/stats
 ```
 
-The [model test](model_test.go) checks all 16,807 five-step sequences of seven possible actions. The [restart test](journal_test.go) combines a lost receipt with a partial write.
+### Change a pending contact
+
+Turn **Online** off for a new email, create the booking, then click **Edit contact** on its row. Enter `+12025550123` and save. The SMS inbox gets the code. Reconnect the original email and check that its inbox stays empty.
+
+`guest` accepts an email or an international number (`+` and 7–15 digits, first digit nonzero). Both channels are simulated. To try the same switch over HTTP, use a fresh ID.
+
+```sh
+curl -X PUT -H 'Content-Type: application/json' -d '{"offline":true}' http://localhost:3000/devices/lee@example.com
+curl -H 'Content-Type: application/json' -d '{"reservationId":"R125","guest":"lee@example.com"}' http://localhost:3000/bookings
+curl http://localhost:3000/bookings/R125/contact
+curl -X PUT -H 'Content-Type: application/json' -d '{"guest":"+12025550123","version":1}' http://localhost:3000/bookings/R125/contact
+```
+
+The desk serializes contact edits and delivery. A saved edit keeps the code, advances the version and makes the new destination eligible on the next tick. Repeating the current destination is safe. A stale edit to a different destination returns 409.
+
+The simulated device acknowledges when it saves the message (`received`). The server marks it `confirmed` when the receipt gets back. Even if that receipt is lost, the device already has the code, so redirecting it would send a second copy. That edit returns 409. Real SMS and email providers would need an equivalent acceptance guarantee.
+
+### Tests
+
+The [model test](model_test.go) checks all 32,768 five-step sequences of eight actions. The [contact tests](contact_test.go) cover stale edits, write failures and lost receipts across restarts. The [journal test](journal_test.go) combines a lost receipt with a partial write.
 
 ```sh
 go test -race ./...
@@ -35,7 +54,7 @@ go test -bench=. -benchmem
 
 Run the race detector where supported. The benchmarks measure a booking through receipt on disk and a retry in memory. For disk timings, use a disk-backed temporary directory.
 
-I ran a five-minute test over localhost on a Linux VPS at 20 new bookings, 20 repeat POSTs and 20 lookups per second. Once deliveries finished, I restarted the server. All 6,001 codes, including one from setup, still matched their bookings and appeared once in the right inbox.
+On the original version I ran a five-minute localhost test on a Linux VPS at 20 new bookings, 20 repeat POSTs and 20 lookups per second. After restart, all 6,001 codes, including one from setup, still matched their bookings and appeared once in the right inbox.
 
 ## ASSUMPTIONS
 
@@ -53,8 +72,8 @@ Batching writes was faster in an isolated disk test. I kept three separate syncs
 
 ## AI LOG
 
-I used Codex for design, code, tests and documentation. GPT-6.3 Astra reviewed the retry model. Claude Code flagged Windows recovery and reconnect delays. Both fixes passed the checks that exposed the problems.
+I used Codex for design, code, tests and documentation, including the contact change. GPT-6.3 Astra reviewed the original retry model. Claude Code flagged Windows recovery and reconnect delays. Both fixes passed the checks that exposed the problems.
 
 ## TIME SPENT
 
-About 2 hours, including the brief, design, implementation, testing and packaging.
+Original challenge: about 2 hours, including the brief, design, implementation, testing and packaging.

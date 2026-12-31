@@ -15,8 +15,12 @@ import (
 )
 
 var validID = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$`)
+var smsNumber = regexp.MustCompile(`^\+[1-9][0-9]{6,14}$`)
 
 func validGuest(guest string) bool {
+	if smsNumber.MatchString(guest) {
+		return true
+	}
 	if len(guest) > 254 || strings.ContainsAny(guest, "/?#") {
 		return false
 	}
@@ -65,6 +69,8 @@ func newAPI(s *state, ticks <-chan time.Time) (http.Handler, func()) {
 		})
 	}
 	mux.HandleFunc("POST /bookings", d.create)
+	mux.HandleFunc("PUT /bookings/{id}/contact", d.contact)
+	mux.HandleFunc("GET /bookings/{id}/contact", d.contact)
 	mux.HandleFunc("GET /{code}", d.lookup)
 	mux.HandleFunc("GET /desk", d.recent)
 	mux.HandleFunc("GET /desk/stats", d.stats)
@@ -135,7 +141,7 @@ func (d desk) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !validID.MatchString(b.ID) || !validGuest(b.Guest) {
-		http.Error(w, "Use a reservation ID and guest email", 400)
+		http.Error(w, "Use a reservation ID and an email address or international phone number", 400)
 		return
 	}
 	d.query(w, r, func(s *state) (int, any) {
@@ -157,6 +163,43 @@ func (d desk) create(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (d desk) contact(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if !validID.MatchString(id) {
+		http.Error(w, "Invalid reservation ID", 400)
+		return
+	}
+	var edit struct {
+		Guest   string `json:"guest"`
+		Version uint64 `json:"version"`
+	}
+	if r.Method == http.MethodPut {
+		if !decode(w, r, &edit) {
+			return
+		}
+		if !validGuest(edit.Guest) || edit.Version == 0 {
+			http.Error(w, "Expected a valid contact and version", 400)
+			return
+		}
+	}
+	d.query(w, r, func(s *state) (int, any) {
+		b := s.byID[id]
+		if b == nil {
+			return 404, map[string]string{"error": "Booking not found"}
+		}
+		if r.Method == http.MethodPut {
+			err := s.changeContact(b, edit.Guest, edit.Version)
+			if err == errConflict {
+				return 409, map[string]string{"error": "Contact changed or code already received. Check the booking."}
+			}
+			if err != nil {
+				return 503, map[string]string{"error": "Storage unavailable. Restore it and restart before retrying."}
+			}
+		}
+		return 200, s.summary(b)
+	})
+}
+
 func (d desk) lookup(w http.ResponseWriter, r *http.Request) {
 	code := r.PathValue("code")
 	d.query(w, r, func(s *state) (int, any) {
@@ -169,8 +212,15 @@ func (d desk) lookup(w http.ResponseWriter, r *http.Request) {
 
 type summary struct {
 	booking
-	Attempts  int  `json:"attempts"`
-	Confirmed bool `json:"confirmed"`
+	Version   uint64 `json:"version"`
+	Received  bool   `json:"received"`
+	Attempts  int    `json:"attempts"`
+	Confirmed bool   `json:"confirmed"`
+}
+
+func (s *state) summary(b *reservation) summary {
+	return summary{booking: b.booking, Version: b.version, Received: s.accepted(b),
+		Attempts: b.attempts, Confirmed: s.pending[b.ID] == nil}
 }
 
 func (d desk) stats(w http.ResponseWriter, r *http.Request) {
@@ -190,8 +240,7 @@ func (d desk) recent(w http.ResponseWriter, r *http.Request) {
 	d.query(w, r, func(s *state) (int, any) {
 		rows := make([]summary, 0, len(s.order))
 		for i := len(s.order) - 1; i >= 0; i-- {
-			b := s.order[i]
-			rows = append(rows, summary{b.booking, b.attempts, s.pending[b.ID] == nil})
+			rows = append(rows, s.summary(s.order[i]))
 		}
 		return 200, rows
 	})
@@ -200,7 +249,7 @@ func (d desk) recent(w http.ResponseWriter, r *http.Request) {
 func (d desk) channel(w http.ResponseWriter, r *http.Request) {
 	guest := r.PathValue("guest")
 	if !validGuest(guest) {
-		http.Error(w, "Use a guest email", 400)
+		http.Error(w, "Use an email address or international phone number", 400)
 		return
 	}
 	var change *network

@@ -19,6 +19,9 @@ button { padding: 0; border: none; background: none }
 #create { grid-column: 1 / -1; justify-content: center; padding: 14px; background: var(--ink); color: white; font-weight: 550; border-radius: 6px }
 #create span { font: 24px/1 var(--serif); color: #e8d8ae }
 #create:hover { background: #285947 }
+#cancel { grid-column: 1 / -1; text-decoration: underline; min-height: 40px }
+input[readonly] { color: var(--quiet) }
+.edit { text-decoration: underline; color: var(--ink) }
 :disabled { cursor: default; opacity: .65 }
 #notice { margin: 9px 0 28px; min-height: 24px }
 #signal, .error { color: #9c3221 }
